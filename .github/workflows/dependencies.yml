@@ -171,29 +171,27 @@ jobs:
       run: npm install
 
     - name: Node.js Security Audit
+      id: node_audit
       working-directory: vscode-extension
       run: |
-        npm audit --audit-level=moderate || {
-          echo "Security vulnerabilities found in Node.js dependencies"
-          npm audit --audit-level=moderate --json > audit_results.json
-          
-          # Create issue if vulnerabilities found
-          echo "## Security Vulnerabilities Found" > security_report.md
-          echo "" >> security_report.md
-          echo "The following security vulnerabilities were found in Node.js dependencies:" >> security_report.md
-          echo "" >> security_report.md
-          echo '```json' >> security_report.md
-          cat audit_results.json >> security_report.md
-          echo '```' >> security_report.md
-          echo "" >> security_report.md
-          echo "Please review and update the affected dependencies." >> security_report.md
-          
-          # This will be handled by the issue creation step
-          exit 1
-        }
+        audit_status=0
+        npm audit --audit-level=moderate --json > audit_results.json || audit_status=$?
+        if [ "$audit_status" -eq 0 ]; then
+          exit 0
+        fi
 
-    - name: Create security issue
-      if: failure()
+        # A failed registry request is not a vulnerability finding.
+        node -e 'const r = require("./audit_results.json"); const v = r.metadata?.vulnerabilities; if (r.error || !v || !(v.moderate || v.high || v.critical)) process.exit(1)'
+        {
+          printf '%s\n' '## Security Vulnerabilities Found' '' '```json'
+          cat audit_results.json
+          printf '\n%s\n' '```'
+        } > security_report.md
+        echo "findings=true" >> "$GITHUB_OUTPUT"
+        exit "$audit_status"
+
+    - name: Open security report PR
+      if: failure() && steps.node_audit.outputs.findings == 'true'
       uses: peter-evans/create-pull-request@v7
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
