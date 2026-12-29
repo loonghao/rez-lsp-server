@@ -40,7 +40,7 @@ jobs:
 
       # vx manages Node.js version from vx.toml (node = "22")
       - name: Setup vx
-        uses: loonghao/vx@main
+        uses: vx-org/vx@v0.9.42
         with:
           tools: node
 
